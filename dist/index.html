@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI Lab Tycoon — 3D Stylized Game</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <!-- <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          }
+        }
+      }
+    };
+  </script> -->
+  <script src="./vendor/tailwindcss.js"></script>
+  <script src="./vendor/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden;
+      background: linear-gradient(135deg, #DBEAFE 0%, #E0F2FE 50%, #FEF3C7 100%);
+      color: #1E293B;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .font-mono-num { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .game-card {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+    }
+    .dock-btn {
+      transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease;
+    }
+    .dock-btn:hover { transform: translateY(-4px) scale(1.03); box-shadow: 0 14px 28px rgba(15, 23, 42, 0.18); }
+    .dock-btn:active { transform: scale(0.95); }
+
+    @keyframes floatUpFade {
+      0% { opacity: 0; transform: translate(-50%, 0px) scale(0.85); }
+      20% { opacity: 1; transform: translate(-50%, -10px) scale(1.05); }
+      100% { opacity: 0; transform: translate(-50%, -48px) scale(0.95); }
+    }
+    .float-popup {
+      position: absolute;
+      pointer-events: none;
+      animation: floatUpFade 1.4s ease-out forwards;
+      text-shadow: 0 2px 6px rgba(255,255,255,0.95);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      background: #E2E8F0; height: 8px; border-radius: 9999px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #F97316; cursor: pointer;
+      border: 3px solid #FFFFFF; box-shadow: 0 2px 8px rgba(249, 115, 22, 0.5);
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .smooth-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scroll-behavior: smooth; }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- FULLSCREEN 3D STYLIZED WORLD -->
+  <canvas id="game-canvas" class="fixed inset-0 w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+  <div id="world-popups" class="fixed inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+  <!-- 3D WORKER FLOATING HEAD BUBBLE -->
+  <div id="worker-bubble" class="fixed z-10 pointer-events-none -translate-x-1/2 -translate-y-full transition-opacity duration-200">
+    <div class="bg-white/95 backdrop-blur border-2 border-sky-300 rounded-2xl px-3 py-1.5 shadow-lg max-w-[220px] text-center">
+      <div id="worker-bubble-tag" class="text-[9px] font-extrabold uppercase tracking-wider text-sky-600">Lead Engineer</div>
+      <div id="worker-bubble-text" class="text-[11px] font-bold text-slate-800 leading-tight mt-0.5">Monitoring GPUs...</div>
+    </div>
+    <div class="w-2.5 h-2.5 bg-white border-r-2 border-b-2 border-sky-300 rotate-45 mx-auto -mt-1.5"></div>
+  </div>
+
+  <!-- TOP GAME HUD -->
+  <header class="fixed top-3 inset-x-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Top-Left: Clickable Player Profile Pill -->
+    <button id="btn-profile" class="game-card rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto hover:border-sky-300 transition text-left">
+      <div id="hud-avatar" class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-400 via-rose-500 to-violet-500 flex items-center justify-center font-extrabold text-white text-base shadow-md">🧑‍💻</div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="hud-player-name" class="font-extrabold text-sm tracking-tight text-slate-900">Founder</span>
+          <span id="hud-era" class="text-[10px] font-mono-num font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200">ERA 1</span>
+        </div>
+        <div id="hud-sub" class="text-[11px] font-mono-num text-slate-500">Week 1 · Profile & Save</div>
+      </div>
+    </button>
+
+    <!-- 4 Core Colourful Resource Pills -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto relative">
+      <button id="btn-cash-breakdown" class="game-card rounded-2xl px-3.5 py-2 flex items-center gap-2 hover:border-emerald-300 transition text-left">
+        <span class="w-7 h-7 rounded-lg bg-emerald-100 flex items-center justify-center text-sm">💵</span>
+        <div>
+          <div id="hud-cash" class="font-mono-num font-bold text-sm text-emerald-700 leading-none">$1,200</div>
+          <div id="hud-net" class="font-mono-num text-[10px] text-emerald-600 mt-0.5">+$16/s</div>
+        </div>
+      </button>
+
+      <div id="cash-popover" class="hidden absolute top-14 left-0 z-30 game-card rounded-2xl p-3 w-56 text-xs space-y-1.5 border-2 border-emerald-200">
+        <div class="font-extrabold text-slate-800 border-b border-slate-100 pb-1">Cashflow Breakdown</div>
+        <div class="flex justify-between font-mono-num"><span class="text-slate-500">API Income:</span><span id="pop-rev" class="text-emerald-600 font-bold">+$18/s</span></div>
+        <div class="flex justify-between font-mono-num"><span class="text-slate-500">Upkeep Cost:</span><span id="pop-cost" class="text-rose-600 font-bold">-$2/s</span></div>
+        <div class="flex justify-between font-mono-num border-t border-slate-100 pt-1"><span class="font-bold text-slate-700">Net Profit:</span><span id="pop-net" class="text-emerald-700 font-extrabold">+$16/s</span></div>
+      </div>
+
+      <div class="game-card rounded-2xl px-3.5 py-2 flex items-center gap-2">
+        <span class="w-7 h-7 rounded-lg bg-sky-100 flex items-center justify-center text-sm">🎮</span>
+        <div>
+          <div id="hud-vram" class="font-mono-num font-bold text-sm text-sky-700 leading-none">0.0 / 8 GB</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">VRAM Used</div>
+        </div>
+      </div>
+
+      <div class="game-card rounded-2xl px-3.5 py-2 flex items-center gap-2">
+        <span class="w-7 h-7 rounded-lg bg-violet-100 flex items-center justify-center text-sm">🔬</span>
+        <div>
+          <div id="hud-rp" class="font-mono-num font-bold text-sm text-violet-700 leading-none">0 RP</div>
+          <div id="hud-rp-rate" class="font-mono-num text-[10px] text-violet-600 mt-0.5">+0.8/s</div>
+        </div>
+      </div>
+
+      <div class="game-card rounded-2xl px-3.5 py-2 flex items-center gap-2">
+        <span class="w-7 h-7 rounded-lg bg-amber-100 flex items-center justify-center text-sm">🔥</span>
+        <div>
+          <div id="hud-hype" class="font-mono-num font-bold text-sm text-amber-600 leading-none">12%</div>
+          <div id="hud-power-mini" class="font-mono-num text-[10px] text-emerald-600 mt-0.5">Cool OK</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Right: Simple Sound Toggle Only -->
+    <div class="game-card rounded-2xl p-1.5 flex items-center pointer-events-auto">
+      <button id="btn-sound" title="Toggle Sound" class="px-2.5 py-1.5 rounded-xl text-sm hover:bg-slate-100">🔊</button>
+    </div>
+  </header>
+
+  <!-- LEFT FLOATING CARDS: GUIDED QUEST & LIVE MODEL -->
+  <div class="fixed left-3 bottom-24 z-20 w-64 space-y-2 pointer-events-none">
+    <div class="game-card rounded-2xl px-3.5 py-2.5 pointer-events-auto border-l-4 border-l-orange-500">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] uppercase tracking-wider text-orange-600 font-extrabold">Current Quest</span>
+        <span id="quest-reward" class="text-[10px] font-mono-num font-bold text-emerald-600">+$500</span>
+      </div>
+      <div id="goal-text" class="text-xs font-bold text-slate-800 mt-0.5">Train Nova-10M in Train AI</div>
+    </div>
+
+    <div id="mini-model-card" class="game-card rounded-2xl p-3 pointer-events-auto cursor-pointer hover:border-sky-300 transition">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Serving AI (<span id="mini-active-count">1</span>)</div>
+          <div id="mini-model-name" class="text-sm font-extrabold text-slate-900">Nova-1M</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] text-slate-400 font-bold">Top Score</div>
+          <div id="mini-model-score" class="text-sm font-mono-num font-bold text-emerald-600">18.0</div>
+        </div>
+      </div>
+      <div class="flex items-center justify-between text-[11px] font-mono-num text-sky-600 font-bold mt-2 pt-2 border-t border-slate-100">
+        <span id="mini-model-tps">0 tok/s</span>
+        <span id="mini-model-price" class="text-orange-600">$0.50/1M</span>
+      </div>
+      <button id="btn-overclock" class="mt-2 w-full py-1.5 rounded-xl text-[11px] font-extrabold bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white shadow-sm transition">
+        ⚡ Overclock 2x (Ready)
+      </button>
+      <div id="mini-train-bar-wrap" class="hidden mt-2 pt-2 border-t border-slate-100">
+        <div class="flex justify-between text-[10px] font-mono-num text-violet-600 font-bold mb-1">
+          <span id="mini-train-name">Training...</span>
+          <span id="mini-train-pct">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="mini-train-fill" class="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-all duration-150" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT CAMERA CONTROLS -->
+  <div class="fixed right-3 bottom-24 z-20 hidden sm:flex items-center gap-1.5">
+    <button id="btn-cam-orbit" class="game-card px-3 py-1.5 rounded-xl text-[11px] font-bold text-sky-700 hover:bg-white">Orbit: ON</button>
+    <button id="btn-cam-reset" class="game-card px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-600 hover:bg-white">Reset View</button>
+  </div>
+
+  <!-- BOTTOM COLOURFUL GAME DOCK -->
+  <nav class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 sm:gap-3 px-2 max-w-full overflow-x-auto">
+    <button data-modal="hardware" class="dock-btn game-card rounded-2xl px-4 py-2.5 flex flex-col items-center min-w-[76px]">
+      <span class="w-8 h-8 rounded-xl bg-sky-100 flex items-center justify-center text-lg">🖥️</span>
+      <span class="text-[11px] font-extrabold text-slate-800 mt-1">Hardware</span>
+    </button>
+    <button data-modal="train" class="dock-btn game-card rounded-2xl px-4 py-2.5 flex flex-col items-center min-w-[76px]">
+      <span class="w-8 h-8 rounded-xl bg-rose-100 flex items-center justify-center text-lg">🧠</span>
+      <span class="text-[11px] font-extrabold text-slate-800 mt-1">Models</span>
+    </button>
+    <button data-modal="rivals" class="dock-btn game-card rounded-2xl px-4 py-2.5 flex flex-col items-center min-w-[76px]">
+      <span class="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center text-lg">🏆</span>
+      <span class="text-[11px] font-extrabold text-slate-800 mt-1">Rivals</span>
+    </button>
+    <button data-modal="research" class="dock-btn game-card rounded-2xl px-4 py-2.5 flex flex-col items-center min-w-[76px]">
+      <span class="w-8 h-8 rounded-xl bg-violet-100 flex items-center justify-center text-lg">🔬</span>
+      <span class="text-[11px] font-extrabold text-slate-800 mt-1">Research</span>
+    </button>
+    <button data-modal="ops" class="dock-btn game-card rounded-2xl px-4 py-2.5 flex flex-col items-center min-w-[76px]">
+      <span class="w-8 h-8 rounded-xl bg-emerald-100 flex items-center justify-center text-lg">📡</span>
+      <span class="text-[11px] font-extrabold text-slate-800 mt-1">Live Log</span>
+    </button>
+  </nav>
+
+  <!-- CENTERED GAME MODAL -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-3xl w-full max-w-2xl max-h-[84vh] flex flex-col overflow-hidden shadow-2xl border-2 border-slate-100">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/70">
+        <div class="flex items-center gap-3">
+          <span id="modal-icon" class="text-2xl">🖥️</span>
+          <div>
+            <h2 id="modal-title" class="text-base font-extrabold text-slate-900 leading-none">Hardware Shop</h2>
+            <p id="modal-subtitle" class="text-xs text-slate-500 mt-0.5">Buy GPUs for VRAM & speed, plus Power & Cooling</p>
+          </div>
+        </div>
+        <button id="btn-close-modal" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 flex items-center justify-center text-sm font-bold">✕</button>
+      </div>
+      <div id="modal-body" class="p-4 sm:p-5 overflow-y-auto space-y-4 smooth-scroll"></div>
+    </div>
+  </div>
+
+  <!-- INDUSTRY EVENT MODAL -->
+  <div id="event-modal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border-2 border-amber-200 space-y-4">
+      <div class="flex items-center gap-2.5">
+        <span id="ev-icon" class="text-2xl">⚡</span>
+        <h3 id="ev-title" class="text-base font-extrabold text-slate-900">Industry Event</h3>
+      </div>
+      <p id="ev-body" class="text-sm text-slate-600 leading-relaxed"></p>
+      <div id="ev-choices" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- PLAYER PROFILE & SAVE MODAL -->
+  <div id="profile-modal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 border-2 border-slate-100">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span id="prof-modal-avatar" class="text-2xl">🧑‍💻</span>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900 leading-none">Player Profile</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Customize your founder & manage saves</p>
+          </div>
+        </div>
+        <button id="btn-close-profile" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 p-3 rounded-2xl border border-slate-200">
+        <div><div class="text-[10px] text-slate-500 font-bold">Week</div><div id="prof-week" class="font-mono-num text-sm font-bold text-slate-800">1</div></div>
+        <div><div class="text-[10px] text-slate-500 font-bold">Equity</div><div id="prof-equity" class="font-mono-num text-sm font-bold text-emerald-600">100%</div></div>
+        <div><div class="text-[10px] text-slate-500 font-bold">Team</div><div id="prof-team" class="font-mono-num text-sm font-bold text-violet-600">0</div></div>
+      </div>
+      <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-2.5">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 mb-1">Trophies</div>
+        <div id="prof-trophies" class="flex flex-wrap gap-1.5 text-[11px] font-bold"></div>
+      </div>
+      <div id="prestige-box" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-3 flex items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-extrabold text-violet-900">Spin-Off Next-Gen Lab</div>
+          <div class="text-[10px] text-violet-700">Reset lab for permanent +25% Speed & Income!</div>
+        </div>
+        <button id="btn-prestige" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shrink-0">Spin-Off</button>
+      </div>
+
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-slate-700 block">Founder Name</label>
+        <input id="prof-name-input" type="text" maxlength="18" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-sky-400" placeholder="Founder" />
+        <div class="flex gap-2 pt-1" id="prof-avatar-picks">
+          <button data-av="🧑‍💻" class="av-btn flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-lg">🧑‍💻</button>
+          <button data-av="👩‍🔬" class="av-btn flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-lg">👩‍🔬</button>
+          <button data-av="🦊" class="av-btn flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-lg">🦊</button>
+          <button data-av="🤖" class="av-btn flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-lg">🤖</button>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 space-y-2.5">
+        <div class="text-xs font-bold text-slate-700">Save & Transfer (Auto-saves every 10s)</div>
+        <textarea id="save-box" rows="3" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] font-mono-num text-slate-700 focus:outline-none focus:border-sky-400"></textarea>
+        <div class="flex gap-2">
+          <button id="btn-copy-save" class="flex-1 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs">Copy Save</button>
+          <button id="btn-load-save" class="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs">Import</button>
+          <button id="btn-reset-save" class="px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-xs">Reset</button>
+        </div>
+        <div id="save-msg" class="text-xs text-emerald-600 font-mono-num hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toasts" class="fixed top-20 right-3 z-50 flex flex-col gap-2 pointer-events-none max-w-xs"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const SAVE_KEY = 'ai_lab_tycoon_game_v5';
+
+  const PARAMS = [
+    { id: '1M',   label: '1M',   tier: 'Tiny',     vramBase: 0.002, baseScore: 18, cost: 0,       sec: 3,  era: 1 },
+    { id: '10M',  label: '10M',  tier: 'Small',    vramBase: 0.02,  baseScore: 26, cost: 300,     sec: 5,  era: 1 },
+    { id: '100M', label: '100M', tier: 'Starter',  vramBase: 0.2,   baseScore: 36, cost: 1100,    sec: 7,  era: 1 },
+    { id: '1B',   label: '1B',   tier: 'Startup',  vramBase: 2.0,   baseScore: 48, cost: 4500,    sec: 10, era: 2 },
+    { id: '7B',   label: '7B',   tier: 'Pro',      vramBase: 14.0,  baseScore: 60, cost: 18000,   sec: 13, era: 2 },
+    { id: '32B',  label: '32B',  tier: 'Scale',    vramBase: 64.0,  baseScore: 72, cost: 70000,   sec: 16, era: 2 },
+    { id: '70B',  label: '70B',  tier: 'Cluster',  vramBase: 140.0, baseScore: 82, cost: 220000,  sec: 20, era: 3 },
+    { id: '405B', label: '405B', tier: 'Frontier', vramBase: 810.0, baseScore: 91, cost: 800000,  sec: 24, era: 3 },
+    { id: '600B', label: '600B', tier: 'Ultra',    vramBase: 1200,  baseScore: 95, cost: 1400000, sec: 26, era: 3 },
+    { id: '1T',   label: '1T+',  tier: 'AGI',      vramBase: 2000,  baseScore: 99, cost: 2800000, sec: 28, era: 4 },
+  ];
+
+  const ARCHS = [
+    { id: 'dense',     label: 'Dense',     scoreMult: 1.0,  tpsMult: 1.0,  era: 1 },
+    { id: 'moe',       label: 'MoE',       scoreMult: 1.08, tpsMult: 1.65, era: 3, reqTech: 'moe' },
+    { id: 'reasoning', label: 'Reasoning', scoreMult: 1.18, tpsMult: 0.75, era: 4, reqTech: 'ttc' },
+  ];
+
+  const QUANTS = [
+    { id: 'FP16', label: 'FP16 (Max Quality)', vramMult: 1.0,  intelMult: 1.00, tpsMult: 1.0 },
+    { id: 'INT8', label: 'INT8 (Balanced)',    vramMult: 0.5,  intelMult: 0.98, tpsMult: 1.8 },
+    { id: 'INT4', label: 'INT4 (Max Speed)',   vramMult: 0.25, intelMult: 0.93, tpsMult: 3.0 },
+  ];
+
+  const HARDWARE = [
+    { id: 'rtx',   cat: 'GPU',   name: 'Used RTX Rig',      desc: '+8 GB VRAM · +120 tok/s', cost: 450,    vram: 8,    tps: 120,  flops: 15,   kw: 0.45, upkeep: 1.5,  era: 1 },
+    { id: 'a100',  cat: 'GPU',   name: 'A100 Server Rack',  desc: '+320 GB VRAM · +600 tok/s', cost: 5500,   vram: 320,  tps: 600,  flops: 280,  kw: 3.2,  upkeep: 12,   era: 2 },
+    { id: 'h100',  cat: 'GPU',   name: 'H100 AI Pod',       desc: '+640 GB VRAM · +1,600 tok/s', cost: 34000,  vram: 640,  tps: 1600, flops: 1400, kw: 7.5,  upkeep: 42,   era: 3 },
+    { id: 'b200',  cat: 'GPU',   name: 'B200 Supercluster', desc: '+1,500 GB VRAM · +4,800 tok/s', cost: 220000, vram: 1500, tps: 4800, flops: 5500, kw: 18.0, upkeep: 140,  era: 4 },
+    { id: 'pwr1',  cat: 'INFRA', name: 'Power Breaker',     desc: '+5.0 kW Power Capacity', cost: 500,    kwCap: 5.0,  coolCap: 0,    upkeep: 0.5, era: 1 },
+    { id: 'pwr2',  cat: 'INFRA', name: 'Substation Feed',   desc: '+25.0 kW Power Capacity', cost: 9500,   kwCap: 25.0, coolCap: 0,    upkeep: 4.0, era: 2 },
+    { id: 'pwr3',  cat: 'INFRA', name: 'Micro-Reactor',     desc: '+150 kW Clean Power', cost: 150000, kwCap: 150,  coolCap: 0,    upkeep: 20,  era: 4, reqTech: 'nuclear' },
+    { id: 'cl1',   cat: 'INFRA', name: 'Tower Air Cooler',  desc: '+4.0 kW Cooling Capacity', cost: 400,    kwCap: 0,    coolCap: 4.0,  upkeep: 0.4, era: 1 },
+    { id: 'cl2',   cat: 'INFRA', name: 'Liquid Chiller',    desc: '+24.0 kW Cooling Capacity', cost: 8500,   kwCap: 0,    coolCap: 24.0, upkeep: 3.5, era: 2 },
+    { id: 'data1', cat: 'DATA',  name: 'Curated Web & Code',desc: '+5 Permanent AI Intelligence', cost: 1800,   intelBonus: 5, upkeep: 1.5, era: 1, max: 1 },
+    { id: 'data2', cat: 'DATA',  name: 'Synthetic Corpus',  desc: '+8 Permanent AI Intelligence', cost: 14000,  intelBonus: 8, upkeep: 6.0, era: 2, max: 1 },
+  ];
+
+  const TECHS = [
+    { id: 'lora',     name: 'LoRA & Quantization',   cost: 20,  era: 2, desc: 'Unlocks Era 2 (Startup Studio) & 1B–32B models.' },
+    { id: 'rlhf',     name: 'RLHF Alignment',        cost: 55,  era: 2, desc: '+5 Intelligence bonus to all trained models.' },
+    { id: 'moe',      name: 'Mixture-of-Experts',    cost: 130, era: 3, desc: 'Unlocks Era 3 (Datacenter), 70B–405B models & MoE.' },
+    { id: 'ttc',      name: 'Test-Time Compute',     cost: 340, era: 4, desc: 'Unlocks Era 4 (AGI Campus), 1T+ & Reasoning.' },
+    { id: 'nuclear',  name: 'Nuclear Micro-Reactor', cost: 480, era: 4, desc: 'Unlocks 150 kW clean baseload power.' },
+    { id: 'self_res', name: 'Recursive Self-Research',cost: 750, era: 4, desc: 'Doubles passive Research Point (RP) speed.' },
+  ];
+
+  // Infinite repeatable RP upgrades so RP never goes to waste!
+  const REPEAT_UPGRADES = [
+    { id: 'kernel', name: 'Kernel Speedup',   desc: '+12% Token Speed per level', baseCost: 25, mult: 1.65 },
+    { id: 'tuning', name: 'Weight Tuning',    desc: '+1.5 Model Score per level', baseCost: 30, mult: 1.70 },
+    { id: 'growth', name: 'API Growth Boost', desc: '+12% API Demand per level',  baseCost: 25, mult: 1.60 },
+  ];
+
+  const VC_ROUNDS = [
+    { id: 'seed',    name: 'Seed Round', cash: 15000,  equity: 10, minHype: 15 },
+    { id: 'seriesA', name: 'Series A',   cash: 120000, equity: 15, minHype: 35 },
+    { id: 'seriesB', name: 'Series B',   cash: 950000, equity: 15, minHype: 60 },
+  ];
+
+  const B2B_CONTRACTS = [
+    { id: 'c1', name: 'FinTech Code Copilot', reqScore: 35, reqTps: 300,  paySec: 140, dur: 45 },
+    { id: 'c2', name: 'MedResearch Reasoning',reqScore: 60, reqTps: 900,  paySec: 650, dur: 45 },
+    { id: 'c3', name: 'Global Cloud AI Deal', reqScore: 85, reqTps: 2500, paySec: 2800,dur: 45 },
+  ];
+  const TROPHIES = [
+    { id: 't1', label: '💰 $10K Club',     check: s => s.cash >= 10000 },
+    { id: 't2', label: '⚡ 2K tok/s',       check: s => s.m.tps >= 2000 },
+    { id: 't3', label: '🏆 Top 3 Lab',      check: s => s.rivals.filter(r => s.m.topScore > r.score).length >= 3 },
+    { id: 't4', label: '👑 #1 Frontier',    check: s => s.rivals.every(r => s.m.topScore >= r.score) },
+    { id: 't5', label: '🧠 AGI Unlocked',   check: s => s.era >= 4 },
+  ];
+
+  const FRONTIER_CHALLENGES = [
+    { id: 'fc1', name: 'Coding Grandmaster Eval', reqScore: 82, cash: 180000, rp: 45 },
+    { id: 'fc2', name: 'Millennium Math Proof',   reqScore: 88, cash: 320000, rp: 75 },
+    { id: 'fc3', name: 'Autonomous Agent Trials', reqScore: 93, cash: 550000, rp: 110 },
+  ];
+
+  const INITIAL_RIVALS = [
+    { id: 'open',   name: 'OpenWeights',   model: 'OW-3B',       ver: 1, base: 'OW',      score: 24, tps: 180,  price: 0.15 },
+    { id: 'groq',   name: 'SpeedLabs',     model: 'Turbo-8B',    ver: 1, base: 'Turbo',   score: 36, tps: 1900, price: 0.40 },
+    { id: 'closed', name: 'ClosedCorp AI', model: 'Apex-1',      ver: 1, base: 'Apex',    score: 56, tps: 110,  price: 3.20 },
+    { id: 'math',   name: 'DeepMath',      model: 'Theorem-32B', ver: 1, base: 'Theorem', score: 50, tps: 160,  price: 1.75 },
+    { id: 'omni',   name: 'OmniMega Tech', model: 'Omni-Ultra',  ver: 1, base: 'Omni',    score: 46, tps: 320,  price: 1.10 },
+  ];
+
+  const QUESTS = [
+    { id: 'q1', text: 'Train Nova-10M in Models', rewardCash: 500, rewardRp: 5, check: s => s.models.some(m => m.paramId !== '1M') },
+    { id: 'q2', text: 'Buy a 2nd GPU Rig in Hardware', rewardCash: 800, rewardRp: 10, check: s => (s.hw.rtx + s.hw.a100 + s.hw.h100 + s.hw.b200) >= 2 },
+    { id: 'q3', text: 'Unlock LoRA in Research (20 RP)', rewardCash: 2500, rewardRp: 15, check: s => s.era >= 2 },
+    { id: 'q4', text: 'Train Nova-1B & beat OpenWeights', rewardCash: 6000, rewardRp: 25, check: s => s.models.some(m => ['1B','7B','32B','70B','405B','1T'].includes(m.paramId)) && s.m.topScore > s.rivals[0].score },
+    { id: 'q5', text: 'Unlock Mixture-of-Experts (Era 3)', rewardCash: 25000, rewardRp: 40, check: s => s.era >= 3 },
+    { id: 'q6', text: 'Reach #1 on Global AI Arena!', rewardCash: 100000, rewardRp: 100, check: s => s.rivals.every(r => s.m.topScore >= r.score) },
+  ];
+
+  function createDefaultState() {
+    return {
+      playerName: 'Founder',
+      avatar: '🧑‍💻',
+      cash: 1200, rp: 0, hype: 12, equity: 100, era: 1, week: 1, tick: 0, muted: false,
+      researchers: 0,
+      hw: { rtx: 1, a100: 0, h100: 0, b200: 0, pwr1: 0, pwr2: 0, pwr3: 0, cl1: 0, cl2: 0, data1: 0, data2: 0 },
+      techs: [], vcTaken: [], completedQuests: [], completedChallenges: [],
+      rpUpgrades: { kernel: 0, tuning: 0, growth: 0 },
+      nextModelId: 2,
+      models: [
+        { id: 1, name: 'Nova-1M', paramId: '1M', archId: 'dense', score: 18.0, serving: true }
+      ],
+      deploy: { quantId: 'INT8', price: 0.50 },
+      builder: { paramId: '10M', archId: 'dense' },
+      training: null,
+      rivals: JSON.parse(JSON.stringify(INITIAL_RIVALS)),
+      lastBeatenCount: 0,
+      activeEvent: null, overclockLeft: 0, overclockCd: 0, activeContracts: [], prestigeCount: 0, trophies: [],
+      historyRev: Array(25).fill(0),
+      logs: [{ type: 'ok', text: '[200 OK] Nova-1M earning profit on Used RTX Rig.' }],
+      workerStatus: { tag: 'Lead Engineer', text: 'Profitable! Train Nova-10M next.' },
+      m: { revSec: 18, costSec: 1.5, netSec: 16.5, rpSec: 0.8, tps: 216, demandTps: 120, dropPct: 0, vramTotal: 8, vramReq: 0.001, fitsVram: true, kwUsed: 0.45, kwCap: 1.5, coolCap: 2.0, throttled: false, tripped: false, topScore: 18, activeCount: 1 }
+    };
+  }
+
+  let state = createDefaultState();
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && typeof p.cash === 'number' && Array.isArray(p.models)) state = { ...createDefaultState(), ...p };
+    }
+  } catch (e) {}
+
+  function saveGame() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  let audioCtx = null;
+  function playTone(freq = 540, dur = 0.06, type = 'sine', vol = 0.04) {
+    if (state.muted) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  const getParam = id => PARAMS.find(p => p.id === id) || PARAMS[0];
+  const getArch = id => ARCHS.find(a => a.id === id) || ARCHS[0];
+  const getQuant = id => QUANTS.find(q => q.id === id) || QUANTS[0];
+
+  function calcModelScore(paramId, archId) {
+    const p = getParam(paramId), a = getArch(archId);
+    const dataBonus = (state.hw.data1 * 5) + (state.hw.data2 * 8) + (state.techs.includes('rlhf') ? 5 : 0);
+    const tuneBonus = (state.rpUpgrades.tuning || 0) * 1.5;
+    return +((p.baseScore * a.scoreMult) + dataBonus + tuneBonus).toFixed(1);
+  }
+
+  function calcHW() {
+    let vram = 0, tps = 0, flops = 0, kwUsed = 0, kwCap = 1.5, coolCap = 2.0, upkeep = 0;
+    HARDWARE.forEach(item => {
+      const n = state.hw[item.id] || 0;
+      if (n <= 0) return;
+      if (item.cat === 'GPU') { vram += item.vram * n; tps += item.tps * n; flops += item.flops * n; kwUsed += item.kw * n; }
+      if (item.cat === 'INFRA') { kwCap += (item.kwCap || 0) * n; coolCap += (item.coolCap || 0) * n; }
+      upkeep += (item.upkeep || 0) * n;
+    });
+    if (state.activeEvent && state.activeEvent.coolMult) coolCap *= state.activeEvent.coolMult;
+    return { vram, tps, flops, kwUsed, kwCap, coolCap, upkeep };
+  }
+
+  function spendCash(amount) {
+    state.cash -= amount;
+    if (amount > 0) spawnWorldPopup(`-${fmtMoney(amount)}`, '#E11D48');
+  }
+
+  function checkQuests() {
+    TROPHIES.forEach(t => { if (!(state.trophies || []).includes(t.id) && t.check(state)) { state.trophies = [...(state.trophies || []), t.id]; showToast(`Trophy Unlocked: ${t.label}`, 'emerald'); } });
+    for (const q of QUESTS) {
+      if (!state.completedQuests.includes(q.id) && q.check(state)) {
+        state.completedQuests.push(q.id);
+        state.cash += q.rewardCash;
+        state.rp += q.rewardRp;
+        showToast(`Quest Complete! +${fmtMoney(q.rewardCash)} & +${q.rewardRp} RP`, 'emerald');
+        spawnWorldPopup(`+${fmtMoney(q.rewardCash)}`, '#059669');
+        playTone(880, 0.14, 'triangle', 0.06);
+        break;
+      }
+    }
+  }
+
+  function stepSim() {
+    const dt = 1;
+    state.tick += dt;
+
+    // Weekly Rival Progression & Model Launches!
+    if (state.tick % 20 === 0) {
+      state.week += 1;
+      state.rivals.forEach(r => {
+        // Rivals fluctuate up AND down (breakthroughs vs regressions/outages)
+        const delta = (Math.random() - 0.34) * 2.4;
+        r.score = Math.max(12, +(r.score + delta).toFixed(1));
+        r.price = Math.max(0.08, +(r.price + (Math.random() - 0.5) * 0.12).toFixed(2));
+      });
+      // Every 2 weeks, a random rival either launches a big upgrade or suffers a setback!
+      if (state.week % 2 === 0) {
+        const r = state.rivals[Math.floor(Math.random() * state.rivals.length)];
+        if (Math.random() < 0.72) {
+          r.ver += 1;
+          r.score = +(r.score + 3.2 + Math.random() * 2.5).toFixed(1);
+          r.tps = Math.round(r.tps * 1.12);
+          r.model = `${r.base}-v${r.ver}`;
+          pushLog('eval', `[RIVAL LAUNCH] ${r.name} launched ${r.model} (Score ${r.score})!`);
+          showToast(`⚔️ ${r.name} launched ${r.model}!`, 'sky');
+          state.workerStatus = { tag: '⚔️ RIVAL', text: `${r.name} launched ${r.model}!` };
+        } else {
+          r.score = Math.max(12, +(r.score - 2.6).toFixed(1));
+          pushLog('warn', `[RIVAL OUTAGE] ${r.name} hit a model regression (-2.6 Score)!`);
+          showToast(`📉 ${r.name} suffered a setback!`, 'emerald');
+        }
+      }
+    }
+
+    const hw = calcHW();
+    const q = getQuant(state.deploy.quantId);
+    const servingModels = state.models.filter(m => m.serving);
+
+    // Sum VRAM required by all currently serving models
+    let vramReq = 0;
+    let topScore = 0;
+    let avgArchTps = 1.0;
+    servingModels.forEach(m => {
+      const p = getParam(m.paramId);
+      vramReq += p.vramBase * q.vramMult;
+      const s = +( (m.score + (state.rpUpgrades.tuning || 0) * 1.5) * q.intelMult ).toFixed(1);
+      if (s > topScore) topScore = s;
+    });
+    vramReq = +vramReq.toFixed(3);
+
+    const fitsVram = servingModels.length > 0 ? (hw.vram >= vramReq) : true;
+    const tripped = hw.kwUsed > hw.kwCap;
+    const throttled = !tripped && (hw.kwUsed > hw.coolCap);
+
+    if (state.overclockLeft > 0) state.overclockLeft -= 1;
+    if (state.overclockCd > 0) state.overclockCd -= 1;
+    const ocMult = state.overclockLeft > 0 ? 2.0 : 1.0;
+    const kernelMult = (1 + (state.rpUpgrades.kernel || 0) * 0.12) * ocMult * (1 + (state.prestigeCount || 0) * 0.25);
+    let maxTps = 0;
+    if (!tripped && fitsVram && servingModels.length > 0) {
+      maxTps = Math.round(hw.tps * q.tpsMult * avgArchTps * kernelMult * (throttled ? 0.5 : 1));
+    }
+
+    const growthMult = 1 + (state.rpUpgrades.growth || 0) * 0.12;
+    const avgRival = state.rivals.reduce((s, r) => s + r.score, 0) / state.rivals.length;
+    const demandTps = (fitsVram && !tripped && servingModels.length > 0)
+      ? Math.round(120 * Math.pow(topScore / Math.max(15, avgRival * 0.6), 1.35) * Math.pow(0.9 / Math.max(0.1, state.deploy.price), 1.15) * (0.6 + state.hype / 30) * (1 + (servingModels.length - 1) * 0.18) * growthMult * ((state.activeEvent && state.activeEvent.demandMult) || 1) * (1 + (state.era - 1) * 0.9))
+      : 0;
+
+    const servedTps = Math.min(maxTps, demandTps);
+    const dropPct = demandTps > 0 ? Math.round(((demandTps - servedTps) / demandTps) * 100) : 0;
+
+    let contractPay = 0;
+    const nextContracts = [];
+    (state.activeContracts || []).forEach(c => {
+      c.rem -= 1;
+      if (topScore >= c.reqScore && maxTps >= c.reqTps) contractPay += c.paySec;
+      if (c.rem > 0) nextContracts.push(c);
+      else showToast(`Contract ${c.name} finished!`, 'sky');
+    });
+    state.activeContracts = nextContracts;
+    const prestigeMult = 1 + (state.prestigeCount || 0) * 0.25;
+    const revSec = (((servedTps / 100) * state.deploy.price * 16.5 * ocMult) + contractPay) * prestigeMult + ((state.activeEvent && state.activeEvent.slaBonus && maxTps >= 800) ? state.activeEvent.slaBonus : 0);
+    const costSec = hw.upkeep + state.researchers * 4.5;
+    const netSec = revSec - costSec;
+    const rpSec = (0.75 + state.researchers * 1.4) * (state.techs.includes('self_res') ? 2 : 1);
+
+    state.cash += netSec * dt;
+    state.rp += rpSec * dt;
+    if (tripped || !fitsVram) state.hype = Math.max(1, +(state.hype - 0.15 * dt).toFixed(1));
+    else if (servedTps > 35) state.hype = Math.min(100, +(state.hype + 0.06 * dt).toFixed(1));
+
+    // Check if player overtook a rival!
+    const beatenNow = state.rivals.filter(r => topScore > r.score).length;
+    if (beatenNow > (state.lastBeatenCount || 0)) {
+      state.lastBeatenCount = beatenNow;
+      state.hype = Math.min(100, +(state.hype + 6).toFixed(1));
+      showToast(`🏆 Overtook a Rival! +6% Hype`, 'emerald');
+      pushLog('eval', `[ARENA] You overtook a rival lab! (+6% Hype)`);
+    } else {
+      state.lastBeatenCount = beatenNow;
+    }
+
+    if (netSec > 1 && Math.random() < 0.45) {
+      spawnWorldPopup(`+${fmtMoney(netSec)}`, '#059669');
+    }
+
+    if (state.training) {
+      const spd = 1 + hw.flops / 120 + state.researchers * 0.15;
+      state.training.elapsed += dt * (0.75 + Math.min(3, spd * 0.25));
+      if (state.training.elapsed >= state.training.total) {
+        const fin = state.training;
+        state.models.unshift({
+          id: state.nextModelId++,
+          name: fin.name,
+          paramId: fin.paramId,
+          archId: fin.archId,
+          score: fin.score,
+          serving: true
+        });
+        state.training = null;
+        state.hype = Math.min(100, +(state.hype + 8).toFixed(1));
+        pushLog('eval', `[DEPLOYED] ${fin.name} added to Model Portfolio! +8% Hype`);
+        showToast(`${fin.name} trained & serving!`, 'sky');
+        playTone(760, 0.12, 'triangle', 0.06);
+      }
+    }
+
+    if (state.activeEvent) {
+      state.activeEvent.remaining -= dt;
+      if (state.activeEvent.remaining <= 0) state.activeEvent = null;
+    } else if (state.tick > 30 && Math.random() < 0.014) {
+      triggerEvent();
+    }
+
+    const netSign = netSec >= 0 ? '+' : '-';
+    const netAbs = fmtMoney(Math.abs(netSec));
+    if (tripped) {
+      state.workerStatus = { tag: '⚡ ALERT', text: 'Power Tripped! Buy Breaker!' };
+    } else if (!fitsVram) {
+      state.workerStatus = { tag: '🎮 VRAM FULL', text: `Need ${vramReq} GB! Pause old AI or buy GPU` };
+    } else if (servingModels.length === 0) {
+      state.workerStatus = { tag: '⏸️ PAUSED', text: 'No AI serving! Enable one in Models.' };
+    } else if (throttled) {
+      state.workerStatus = { tag: '🔥 OVERHEAT', text: 'Throttled -50%! Need Cooling' };
+    } else if (state.training) {
+      const pct = Math.min(100, Math.round((state.training.elapsed / state.training.total) * 100));
+      state.workerStatus = { tag: '🧠 TRAINING', text: `${state.training.name} (${pct}%)` };
+    } else if (state.deploy.price > 2.5 && demandTps < maxTps * 0.4) {
+      state.workerStatus = { tag: '📉 PRICE DROP', text: 'Price high! Lower API $/1M' };
+    } else if (dropPct > 25) {
+      state.workerStatus = { tag: '⚠️ 429 QUEUE', text: `Dropping ${dropPct}% requests!` };
+    } else if (state.activeEvent) {
+      state.workerStatus = { tag: '📢 EVENT', text: state.activeEvent.title };
+    } else {
+      state.workerStatus = { tag: '✅ LIVE OPS', text: `${servedTps} tok/s · ${netSign}${netAbs}/s` };
+    }
+
+    state.historyRev.push(revSec);
+    if (state.historyRev.length > 25) state.historyRev.shift();
+
+    if (Math.random() < 0.45 && servingModels.length > 0 && fitsVram && !tripped) {
+      pushLog('ok', `[200 OK] ${servedTps} tok/s | ${servingModels.length} AI(s) | Net ${netSign}${netAbs}/s`);
+    }
+
+    state.m = { revSec, costSec, netSec, rpSec, tps: maxTps, demandTps, dropPct, vramTotal: hw.vram, vramReq, fitsVram, kwUsed: hw.kwUsed, kwCap: hw.kwCap, coolCap: hw.coolCap, throttled, tripped, topScore, activeCount: servingModels.length };
+    checkQuests();
+    renderHUD();
+    if (openModal === 'rivals' || openModal === 'ops') renderModalContent();
+  }
+
+  function pushLog(type, text) {
+    state.logs.unshift({ type, text });
+    if (state.logs.length > 20) state.logs.pop();
+  }
+
+  function triggerEvent() {
+    const evs = [
+      {
+        icon: '📈', title: 'Viral Benchmark Leak',
+        body: 'Your model benchmarks leaked online! Choose your response:',
+        choices: [
+          { label: 'Open-Source Weights (+18% Hype)', fn: () => { state.hype = Math.min(100, state.hype + 18); showToast('+18% Hype!', 'emerald'); } },
+          { label: 'Monetize Traffic (2x API Demand 40s)', fn: () => { state.activeEvent = { title: 'Viral Surge 2x', remaining: 40, demandMult: 2.0 }; } }
+        ]
+      },
+      {
+        icon: '🔥', title: 'Summer Heatwave',
+        body: 'Cooling efficiency drops 30% for 40 seconds.',
+        choices: [{ label: 'Monitor Thermals', fn: () => { state.activeEvent = { title: 'Heatwave -30%', remaining: 40, coolMult: 0.7 }; } }]
+      },
+      {
+        icon: '🤝', title: 'Enterprise SLA Offer',
+        body: 'Earn +$400/sec for 40s if your lab stays above 800 tok/s!',
+        choices: [
+          { label: 'Accept Contract', fn: () => { state.activeEvent = { title: 'Enterprise SLA', remaining: 40, slaBonus: 400 }; } },
+          { label: 'Decline', fn: () => {} }
+        ]
+      }
+    ];
+    const ev = evs[Math.floor(Math.random() * evs.length)];
+    document.getElementById('ev-icon').textContent = ev.icon;
+    document.getElementById('ev-title').textContent = ev.title;
+    document.getElementById('ev-body').textContent = ev.body;
+    const box = document.getElementById('ev-choices');
+    box.innerHTML = '';
+    ev.choices.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm';
+      b.textContent = c.label;
+      b.addEventListener('click', () => { c.fn(); document.getElementById('event-modal').classList.add('hidden'); playTone(640, 0.08); });
+      box.appendChild(b);
+    });
+    document.getElementById('event-modal').classList.remove('hidden');
+  }
+
+  function showToast(msg, col = 'sky') {
+    const t = document.createElement('div');
+    const c = col === 'emerald' ? 'border-emerald-400 text-emerald-700' : 'border-sky-400 text-sky-700';
+    t.className = `game-card rounded-xl px-3.5 py-2 text-xs font-bold border-2 ${c}`;
+    t.textContent = msg;
+    document.getElementById('toasts').appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  const fmtMoney = n => {
+    const s = n < 0 ? '-' : '', a = Math.abs(n);
+    if (a >= 1e9) return s + '$' + (a / 1e9).toFixed(2) + 'B';
+    if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'M';
+    if (a >= 1e3) return s + '$' + (a / 1e3).toFixed(1) + 'K';
+    return s + '$' + Math.round(a);
+  };
+
+  function renderHUD() {
+    const m = state.m;
+    const eraLabels = { 1: 'ERA 1 · BEDROOM', 2: 'ERA 2 · STARTUP', 3: 'ERA 3 · DATACENTER', 4: 'ERA 4 · AGI CAMPUS' };
+    document.getElementById('hud-avatar').textContent = state.avatar || '🧑‍💻';
+    document.getElementById('hud-player-name').textContent = state.playerName || 'Founder';
+    document.getElementById('hud-era').textContent = eraLabels[state.era] || 'ERA 1';
+    document.getElementById('hud-sub').textContent = `Week ${state.week} · Profile & Save`;
+    document.getElementById('hud-cash').textContent = fmtMoney(state.cash);
+    const net = document.getElementById('hud-net');
+    net.textContent = `${m.netSec >= 0 ? '+' : ''}${fmtMoney(m.netSec)}/s`;
+    net.className = `font-mono-num text-[10px] mt-0.5 ${m.netSec >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+
+    document.getElementById('pop-rev').textContent = `+${fmtMoney(m.revSec)}/s`;
+    document.getElementById('pop-cost').textContent = `-${fmtMoney(m.costSec)}/s`;
+    document.getElementById('pop-net').textContent = `${m.netSec >= 0 ? '+' : ''}${fmtMoney(m.netSec)}/s`;
+    document.getElementById('pop-net').className = `font-extrabold ${m.netSec >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+
+    const vEl = document.getElementById('hud-vram');
+    vEl.textContent = `${m.vramReq} / ${m.vramTotal} GB`;
+    vEl.className = `font-mono-num font-bold text-sm leading-none ${m.fitsVram ? 'text-sky-700' : 'text-rose-600'}`;
+
+    document.getElementById('hud-rp').textContent = `${Math.floor(state.rp)} RP`;
+    document.getElementById('hud-rp-rate').textContent = `+${m.rpSec.toFixed(1)}/s`;
+    document.getElementById('hud-hype').textContent = `${Math.round(state.hype)}%`;
+
+    const pEl = document.getElementById('hud-power-mini');
+    pEl.textContent = m.tripped ? 'TRIPPED!' : m.throttled ? 'HOT (-50%)' : 'Cool OK';
+    pEl.className = `font-mono-num text-[10px] mt-0.5 ${m.tripped ? 'text-rose-600' : m.throttled ? 'text-orange-600' : 'text-emerald-600'}`;
+
+    const topModel = state.models.find(x => x.serving) || state.models[0];
+    document.getElementById('mini-active-count').textContent = m.activeCount || 0;
+    document.getElementById('mini-model-name').textContent = topModel ? `${topModel.name} (${state.deploy.quantId})` : 'None Serving';
+    document.getElementById('mini-model-score').textContent = m.topScore || 0;
+    document.getElementById('mini-model-tps').textContent = `${m.tps.toLocaleString()} tok/s`;
+    document.getElementById('mini-model-price').textContent = `$${state.deploy.price.toFixed(2)}/1M`;
+
+    const tw = document.getElementById('mini-train-bar-wrap');
+    if (state.training) {
+      tw.classList.remove('hidden');
+      const pct = Math.min(100, Math.round((state.training.elapsed / state.training.total) * 100));
+      document.getElementById('mini-train-name').textContent = `Training ${state.training.name}`;
+      document.getElementById('mini-train-pct').textContent = `${pct}%`;
+      document.getElementById('mini-train-fill').style.width = `${pct}%`;
+    } else {
+      tw.classList.add('hidden');
+    }
+
+    const ocBtn = document.getElementById('btn-overclock');
+    if (state.overclockLeft > 0) {
+      ocBtn.textContent = `⚡ OVERCLOCKED (${state.overclockLeft}s)`;
+      ocBtn.disabled = true;
+      ocBtn.className = 'mt-2 w-full py-1.5 rounded-xl text-[11px] font-extrabold bg-amber-500 text-white animate-pulse';
+    } else if (state.overclockCd > 0) {
+      ocBtn.textContent = `⏳ Cooldown (${state.overclockCd}s)`;
+      ocBtn.disabled = true;
+      ocBtn.className = 'mt-2 w-full py-1.5 rounded-xl text-[11px] font-bold bg-slate-200 text-slate-500 cursor-not-allowed';
+    } else {
+      ocBtn.textContent = '⚡ Overclock 2x (10s)';
+      ocBtn.disabled = false;
+      ocBtn.className = 'mt-2 w-full py-1.5 rounded-xl text-[11px] font-extrabold bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white shadow-sm transition';
+    }
+    document.getElementById('worker-bubble-tag').textContent = state.workerStatus.tag;
+    document.getElementById('worker-bubble-text').textContent = state.workerStatus.text;
+
+    const activeQuest = QUESTS.find(q => !state.completedQuests.includes(q.id));
+    if (activeQuest) {
+      document.getElementById('goal-text').textContent = activeQuest.text;
+      document.getElementById('quest-reward').textContent = `+${fmtMoney(activeQuest.rewardCash)}`;
+    } else {
+      document.getElementById('goal-text').textContent = 'All Quests Complete! Scale to AGI!';
+      document.getElementById('quest-reward').textContent = '🏆';
+    }
+  }
+
+  let openModal = null;
+
+  function showModal(type) {
+    openModal = type;
+    const meta = {
+      hardware: { icon: '🖥️', title: 'Hardware Shop',  sub: 'Buy GPUs for VRAM & speed. Watch Power & Upkeep!' },
+      train:    { icon: '🧠', title: 'AI Models & Portfolio', sub: 'Train new AIs, pause/un-inference old ones, or sell IP' },
+      rivals:   { icon: '🏆', title: 'Global AI Arena',sub: 'Rivals launch new models every 2 weeks—stay ahead!' },
+      research: { icon: '🔬', title: 'Research & VC',  sub: 'Unlock Eras, repeatable RP upgrades, or raise capital' },
+      ops:      { icon: '📡', title: 'Live Ops & Log', sub: 'Real-time API requests & rival launch feed' },
+    }[type];
+    document.getElementById('modal-icon').textContent = meta.icon;
+    document.getElementById('modal-title').textContent = meta.title;
+    document.getElementById('modal-subtitle').textContent = meta.sub;
+    document.getElementById('modal-backdrop').classList.remove('hidden');
+    renderModalContent();
+  }
+
+  function closeModal() {
+    openModal = null;
+    document.getElementById('modal-backdrop').classList.add('hidden');
+  }
+
+  function renderModalContent() {
+    const body = document.getElementById('modal-body');
+    const prevBodyScroll = body.scrollTop;
+    const portEl = document.getElementById('portfolio-scroll');
+    const prevPortScroll = portEl ? portEl.scrollTop : 0;
+    if (openModal === 'hardware') {
+      const m = state.m;
+      body.innerHTML = `
+        <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 p-3 rounded-2xl border border-slate-200">
+          <div><div class="text-[10px] text-slate-500 font-bold">VRAM</div><div class="font-mono-num text-sm font-bold text-sky-600">${m.vramTotal} GB</div></div>
+          <div><div class="text-[10px] text-slate-500 font-bold">Power</div><div class="font-mono-num text-sm font-bold ${m.tripped ? 'text-rose-600' : 'text-amber-600'}">${m.kwUsed.toFixed(1)} / ${m.kwCap.toFixed(1)} kW</div></div>
+          <div><div class="text-[10px] text-slate-500 font-bold">Total Upkeep</div><div class="font-mono-num text-sm font-bold text-rose-600">-${fmtMoney(m.costSec)}/s</div></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${HARDWARE.map(item => {
+            const owned = state.hw[item.id] || 0;
+            const locked = item.era > state.era || (item.reqTech && !state.techs.includes(item.reqTech));
+            const maxed = item.max && owned >= item.max;
+            const price = Math.round(item.cost * Math.pow(1.15, owned));
+            const can = !locked && !maxed && state.cash >= price;
+            return `
+              <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex flex-col justify-between gap-2">
+                <div>
+                  <div class="flex justify-between items-center">
+                    <span class="text-xs font-extrabold text-slate-900">${item.name}</span>
+                    <span class="text-[11px] font-mono-num font-bold text-sky-600">x${owned}</span>
+                  </div>
+                  <p class="text-[11px] text-slate-600 mt-1">${item.desc}</p>
+                  <div class="text-[10px] font-mono-num text-rose-600 font-bold mt-0.5">Upkeep: -$${item.upkeep}/s</div>
+                </div>
+                <button data-buy="${item.id}" data-price="${price}" ${!can ? 'disabled' : ''} class="buy-btn w-full py-2 rounded-xl text-xs font-mono-num font-bold ${
+                  locked ? 'bg-slate-200 text-slate-400' : maxed ? 'bg-emerald-100 text-emerald-700' :
+                  can ? 'bg-sky-500 hover:bg-sky-600 text-white shadow-sm' : 'bg-slate-200 text-slate-400'
+                }">${locked ? `Locked (Era ${item.era})` : maxed ? 'OWNED' : `Buy ${fmtMoney(price)}`}</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+      body.querySelectorAll('.buy-btn').forEach(b => b.addEventListener('click', () => {
+        const id = b.dataset.buy, price = Number(b.dataset.price);
+        if (state.cash >= price) {
+          spendCash(price);
+          state.hw[id] = (state.hw[id] || 0) + 1;
+          playTone(680, 0.06, 'triangle');
+          sync3D();
+          renderHUD();
+          renderModalContent();
+        }
+      }));
+    }
+
+    else if (openModal === 'train') {
+      const b = state.builder;
+      const pObj = getParam(b.paramId);
+      const estScore = calcModelScore(b.paramId, b.archId);
+      const canTrain = !state.training && state.cash >= pObj.cost;
+      const qObj = getQuant(state.deploy.quantId);
+      const estVram = +(pObj.vramBase * qObj.vramMult).toFixed(3);
+      const fits = state.m.vramTotal >= estVram;
+
+      body.innerHTML = `
+        <!-- 1. Train New AI -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+          <div class="text-xs font-extrabold text-rose-600 uppercase tracking-wider">1. Train New AI Model</div>
+          <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            ${PARAMS.map(p => {
+              const lock = p.era > state.era;
+              const act = b.paramId === p.id;
+              return `<button data-p="${p.id}" ${lock ? 'disabled' : ''} class="p-btn py-1.5 px-1 rounded-xl text-xs font-mono-num border ${
+                lock ? 'bg-slate-100 border-slate-200 text-slate-400' :
+                act ? 'bg-rose-500 border-rose-500 text-white font-bold shadow-sm' : 'bg-white border-slate-200 text-slate-700'
+              }"><div>${p.label}${lock ? '🔒' : ''}</div><div class="text-[9px] opacity-80">${p.tier}</div></button>`;
+            }).join('')}
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            ${ARCHS.map(a => {
+              const lock = a.reqTech && !state.techs.includes(a.reqTech);
+              const act = b.archId === a.id;
+              return `<button data-a="${a.id}" ${lock ? 'disabled' : ''} class="a-btn py-1.5 rounded-xl text-xs border ${
+                lock ? 'bg-slate-100 border-slate-200 text-slate-400' :
+                act ? 'bg-sky-500 border-sky-500 text-white font-bold shadow-sm' : 'bg-white border-slate-200 text-slate-700'
+              }">${a.label}${lock ? '🔒' : ''}</button>`;
+            }).join('')}
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <div class="text-xs text-slate-600">
+              Score: <b class="text-emerald-600 font-mono-num">${estScore}</b> ·
+              VRAM: <b class="${fits ? 'text-sky-600' : 'text-rose-600'} font-mono-num">${estVram} GB</b> ·
+              Cost: <b class="text-rose-600 font-mono-num">${fmtMoney(pObj.cost)}</b>
+            </div>
+            <button id="btn-start-train" ${!canTrain ? 'disabled' : ''} class="px-4 py-2 rounded-xl text-xs font-bold ${canTrain ? 'bg-rose-500 hover:bg-rose-600 text-white shadow-sm' : 'bg-slate-200 text-slate-400'}">
+              ${state.training ? 'Training...' : 'Train New AI'}
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. My AI Portfolio (Serve / Un-inference / Sell IP) -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-extrabold text-sky-700 uppercase tracking-wider">2. My AI Portfolio (${state.models.length})</span>
+            <span class="text-[11px] font-mono-num text-slate-500">VRAM: ${state.m.vramReq}/${state.m.vramTotal} GB</span>
+          </div>
+          <div id="portfolio-scroll" class="space-y-2 max-h-52 overflow-y-auto pr-1 smooth-scroll">
+            ${state.models.map(m => {
+              const p = getParam(m.paramId);
+              const vReq = +(p.vramBase * qObj.vramMult).toFixed(3);
+              const sellPrice = Math.round(Math.max(150, m.score * 25 + p.cost * 0.45));
+              return `
+                <div class="bg-white border ${m.serving ? 'border-emerald-300' : 'border-slate-200'} rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-extrabold text-slate-900">${m.name} <span class="text-[10px] font-mono-num text-emerald-600">Score ${m.score}</span></div>
+                    <div class="text-[10px] font-mono-num text-slate-500">Needs ${vReq} GB VRAM · ${m.serving ? 'Serving API' : 'Paused (0 VRAM)'}</div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button data-toggle-m="${m.id}" class="toggle-m-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${m.serving ? 'bg-amber-100 hover:bg-amber-200 text-amber-800' : 'bg-emerald-500 hover:bg-emerald-600 text-white'}">${m.serving ? 'Pause' : 'Serve'}</button>
+                    ${state.models.length > 1 ? `<button data-sell-m="${m.id}" data-sell-val="${sellPrice}" class="sell-m-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-sky-100 hover:bg-sky-200 text-sky-800">Sell ${fmtMoney(sellPrice)}</button>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 3. Deployment & API Price -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+          <div class="text-xs font-extrabold text-emerald-600 uppercase tracking-wider">3. Speed & API Price</div>
+          <div class="grid grid-cols-3 gap-2">
+            ${QUANTS.map(q => {
+              const act = state.deploy.quantId === q.id;
+              return `<button data-q="${q.id}" class="q-btn py-2 rounded-xl text-xs border ${act ? 'bg-emerald-500 border-emerald-500 text-white font-bold shadow-sm' : 'bg-white border-slate-200 text-slate-700'}">${q.label}<div class="text-[10px] ${act ? 'text-emerald-100' : 'text-slate-400'}">${q.tpsMult}x speed</div></button>`;
+            }).join('')}
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-600 font-medium">API Price per 1M Tokens</span>
+              <span id="modal-price-lbl" class="font-mono-num font-bold text-orange-600">$${state.deploy.price.toFixed(2)}</span>
+            </div>
+            <input id="modal-price-rng" type="range" min="0.10" max="12.00" step="0.10" value="${state.deploy.price}" class="w-full" />
+          </div>
+        </div>
+      `;
+
+      body.querySelectorAll('.p-btn').forEach(btn => btn.addEventListener('click', () => { b.paramId = btn.dataset.p; renderModalContent(); }));
+      body.querySelectorAll('.a-btn').forEach(btn => btn.addEventListener('click', () => { b.archId = btn.dataset.a; renderModalContent(); }));
+      body.querySelectorAll('.q-btn').forEach(btn => btn.addEventListener('click', () => { state.deploy.quantId = btn.dataset.q; renderHUD(); renderModalContent(); }));
+      body.querySelectorAll('.toggle-m-btn').forEach(btn => btn.addEventListener('click', () => {
+        const mod = state.models.find(x => x.id === Number(btn.dataset.toggleM));
+        if (mod) { mod.serving = !mod.serving; playTone(520, 0.04); renderHUD(); renderModalContent(); }
+      }));
+      body.querySelectorAll('.sell-m-btn').forEach(btn => btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.sellM), val = Number(btn.dataset.sellVal);
+        if (state.models.length > 1) {
+          state.models = state.models.filter(x => x.id !== id);
+          state.cash += val;
+          spawnWorldPopup(`+${fmtMoney(val)}`, '#059669');
+          showToast(`Sold AI IP for +${fmtMoney(val)}!`, 'emerald');
+          playTone(720, 0.08, 'triangle');
+          renderHUD(); renderModalContent();
+        }
+      }));
+      document.getElementById('modal-price-rng').addEventListener('input', e => {
+        state.deploy.price = parseFloat(e.target.value);
+        document.getElementById('modal-price-lbl').textContent = `$${state.deploy.price.toFixed(2)}`;
+        renderHUD();
+      });
+      document.getElementById('btn-start-train').addEventListener('click', () => {
+        if (!state.training && state.cash >= pObj.cost) {
+          spendCash(pObj.cost);
+          state.training = { name: `Nova-${pObj.label}`, paramId: b.paramId, archId: b.archId, total: pObj.sec, elapsed: 0, score: estScore };
+          playTone(600, 0.08, 'triangle');
+          renderHUD();
+          renderModalContent();
+        }
+      });
+    }
+
+    else if (openModal === 'rivals') {
+      const topMod = state.models.find(x => x.serving) || state.models[0];
+      const list = [...state.rivals, { name: `${state.playerName}'s Lab (You)`, model: topMod ? topMod.name : 'Paused', score: state.m.topScore || 0, tps: state.m.tps, price: state.deploy.price, you: true }];
+      list.sort((a, b) => b.score - a.score);
+      body.innerHTML = `
+        <table class="w-full text-left text-xs font-mono-num">
+          <thead><tr class="text-slate-400 border-b border-slate-200"><th class="py-2">#</th><th class="py-2">Lab / Latest AI</th><th class="py-2 text-right">Score</th><th class="py-2 text-right">Speed</th><th class="py-2 text-right">Price</th></tr></thead>
+          <tbody class="divide-y divide-slate-100">
+            ${list.map((r, i) => `
+              <tr class="${r.you ? 'bg-sky-50 text-sky-900 font-bold' : 'text-slate-700'}">
+                <td class="py-2.5 pr-2">${i + 1}</td>
+                <td class="py-2.5 pr-2 font-sans">${r.name} <span class="text-[10px] text-slate-500 font-mono-num">${r.model}</span></td>
+                <td class="py-2.5 pr-2 text-right text-emerald-600">${r.score}</td>
+                <td class="py-2.5 pr-2 text-right">${r.tps.toLocaleString()}</td>
+                <td class="py-2.5 text-right text-orange-600">$${r.price.toFixed(2)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div class="pt-3 border-t border-slate-200 space-y-2">
+          <div class="text-xs font-extrabold text-sky-700 uppercase tracking-wider">B2B Multi-Contracts (Active: ${(state.activeContracts || []).length}/3)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            ${B2B_CONTRACTS.map(c => {
+              const activeObj = (state.activeContracts || []).find(x => x.id === c.id);
+              const meets = (state.m.topScore || 0) >= c.reqScore && (state.m.tps || 0) >= c.reqTps;
+              const can = !activeObj && meets;
+              return `
+                <div class="bg-slate-50 border ${activeObj ? 'border-emerald-400' : 'border-slate-200'} rounded-xl p-2.5 flex flex-col justify-between gap-1.5">
+                  <div>
+                    <div class="text-xs font-extrabold text-slate-900">${c.name}</div>
+                    <div class="text-[10px] font-mono-num text-slate-500">Need ${c.reqScore} Score & ${c.reqTps} tok/s</div>
+                    <div class="text-[10px] font-mono-num text-emerald-600 font-bold">+${fmtMoney(c.paySec)}/s (${c.dur}s)</div>
+                  </div>
+                  <button data-contract="${c.id}" ${!can ? 'disabled' : ''} class="ct-btn w-full py-1.5 rounded-lg text-[11px] font-bold ${activeObj ? 'bg-emerald-100 text-emerald-700' : can ? 'bg-sky-500 hover:bg-sky-600 text-white' : 'bg-slate-200 text-slate-400'}">${activeObj ? `ACTIVE (${activeObj.rem}s)` : meets ? 'Sign Contract' : 'Locked'}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-200 space-y-2">
+          <div class="text-xs font-extrabold text-amber-600 uppercase tracking-wider">Frontier Benchmark Challenges (405B → 1T+ Boost)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            ${FRONTIER_CHALLENGES.map(fc => {
+              const done = (state.completedChallenges || []).includes(fc.id);
+              const can = !done && (state.m.topScore || 0) >= fc.reqScore;
+              return `
+                <div class="bg-slate-50 border ${done ? 'border-emerald-300' : 'border-slate-200'} rounded-xl p-2.5 flex flex-col justify-between gap-1.5">
+                  <div>
+                    <div class="text-xs font-extrabold text-slate-900">${fc.name}</div>
+                    <div class="text-[10px] font-mono-num text-slate-500">Req Score ${fc.reqScore} · +${fmtMoney(fc.cash)} & +${fc.rp} RP</div>
+                  </div>
+                  <button data-fc="${fc.id}" ${!can ? 'disabled' : ''} class="fc-btn w-full py-1.5 rounded-lg text-[11px] font-bold ${done ? 'bg-emerald-100 text-emerald-700' : can ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-slate-200 text-slate-400'}">${done ? 'COMPLETED' : can ? 'Claim Reward' : `Need ${fc.reqScore} Score`}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+      body.querySelectorAll('.ct-btn').forEach(btn => btn.addEventListener('click', () => {
+        const c = B2B_CONTRACTS.find(x => x.id === btn.dataset.contract);
+        if (c && !(state.activeContracts || []).some(x => x.id === c.id)) {
+          state.activeContracts = [...(state.activeContracts || []), { ...c, rem: c.dur }];
+          showToast(`Signed ${c.name}!`, 'sky');
+          playTone(700, 0.08, 'triangle');
+          renderModalContent();
+        }
+      }));
+      body.querySelectorAll('.fc-btn').forEach(btn => btn.addEventListener('click', () => {
+        const fc = FRONTIER_CHALLENGES.find(x => x.id === btn.dataset.fc);
+        if (fc && !(state.completedChallenges || []).includes(fc.id) && (state.m.topScore || 0) >= fc.reqScore) {
+          state.completedChallenges = [...(state.completedChallenges || []), fc.id];
+          state.cash += fc.cash;
+          state.rp += fc.rp;
+          spawnWorldPopup(`+${fmtMoney(fc.cash)}`, '#059669');
+          showToast(`🏆 ${fc.name} Complete! +${fc.rp} RP`, 'emerald');
+          playTone(860, 0.12, 'triangle', 0.06);
+          renderHUD(); renderModalContent();
+        }
+      }));
+    }
+
+    else if (openModal === 'research') {
+      const hireCost = Math.round(1200 * Math.pow(1.35, state.researchers));
+      body.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+            <div class="flex justify-between"><span class="text-xs font-extrabold text-slate-900">ML Researchers: ${state.researchers}</span><span class="text-xs font-mono-num font-bold text-violet-600">+${(state.researchers * 1.4).toFixed(1)} RP/s</span></div>
+            <div class="text-[10px] font-mono-num text-rose-600 font-bold">Salary: -$4.50/s each</div>
+            <button id="btn-hire" ${state.cash < hireCost ? 'disabled' : ''} class="w-full py-2 rounded-xl text-xs font-bold ${state.cash >= hireCost ? 'bg-violet-500 hover:bg-violet-600 text-white' : 'bg-slate-200 text-slate-400'}">Hire Researcher (${fmtMoney(hireCost)})</button>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-1.5">
+            <div class="text-xs font-extrabold text-slate-900">VC Funding (${state.equity}% Equity)</div>
+            ${VC_ROUNDS.map(v => {
+              const taken = state.vcTaken.includes(v.id), can = !taken && state.hype >= v.minHype;
+              return `<button data-vc="${v.id}" ${!can ? 'disabled' : ''} class="vc-btn w-full py-1.5 px-2.5 rounded-lg text-[11px] flex justify-between ${taken ? 'bg-emerald-100 text-emerald-700 font-bold' : can ? 'bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold' : 'bg-slate-100 text-slate-400'}"><span>${v.name} (+${fmtMoney(v.cash)})</span><span>${taken ? 'FUNDED' : `${v.minHype}% Hype`}</span></button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- Repeatable / Infinite RP Upgrades -->
+        <div class="bg-violet-50/70 border border-violet-200 rounded-2xl p-3.5 space-y-2">
+          <div class="text-xs font-extrabold text-violet-800 uppercase tracking-wider">Repeatable RP Upgrades (Available: ${Math.floor(state.rp)} RP)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            ${REPEAT_UPGRADES.map(u => {
+              const lvl = state.rpUpgrades[u.id] || 0;
+              const cost = Math.round(u.baseCost * Math.pow(u.mult, lvl));
+              const can = state.rp >= cost;
+              return `
+                <div class="bg-white border border-violet-200 rounded-xl p-2.5 flex flex-col justify-between gap-1.5">
+                  <div>
+                    <div class="flex justify-between text-xs font-extrabold text-slate-900"><span>${u.name}</span><span class="text-violet-600 font-mono-num">Lv.${lvl}</span></div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">${u.desc}</div>
+                  </div>
+                  <button data-rep="${u.id}" data-cost="${cost}" ${!can ? 'disabled' : ''} class="rep-btn w-full py-1.5 rounded-lg text-[11px] font-mono-num font-bold ${can ? 'bg-violet-600 hover:bg-violet-700 text-white' : 'bg-slate-200 text-slate-400'}">Upgrade (${cost} RP)</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${TECHS.map(t => {
+            const done = state.techs.includes(t.id), can = !done && state.rp >= t.cost;
+            return `
+              <div class="bg-slate-50 border ${done ? 'border-emerald-400' : 'border-slate-200'} rounded-2xl p-3 flex flex-col justify-between gap-2">
+                <div><div class="text-xs font-extrabold text-slate-900">${t.name}</div><p class="text-[11px] text-slate-500 mt-0.5">${t.desc}</p></div>
+                <button data-tech="${t.id}" ${!can ? 'disabled' : ''} class="tech-btn w-full py-1.5 rounded-xl text-xs font-mono-num font-bold ${done ? 'bg-emerald-100 text-emerald-700' : can ? 'bg-violet-500 hover:bg-violet-600 text-white' : 'bg-slate-200 text-slate-400'}">${done ? 'UNLOCKED' : `Unlock (${t.cost} RP)`}</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+      document.getElementById('btn-hire').addEventListener('click', () => {
+        if (state.cash >= hireCost) { spendCash(hireCost); state.researchers += 1; playTone(680, 0.06); sync3D(); renderHUD(); renderModalContent(); }
+      });
+      body.querySelectorAll('.rep-btn').forEach(b => b.addEventListener('click', () => {
+        const id = b.dataset.rep, cost = Number(b.dataset.cost);
+        if (state.rp >= cost) {
+          state.rp -= cost;
+          state.rpUpgrades[id] = (state.rpUpgrades[id] || 0) + 1;
+          playTone(760, 0.08, 'triangle');
+          renderHUD(); renderModalContent();
+        }
+      }));
+      body.querySelectorAll('.vc-btn').forEach(b => b.addEventListener('click', () => {
+        const v = VC_ROUNDS.find(x => x.id === b.dataset.vc);
+        if (v && !state.vcTaken.includes(v.id) && state.hype >= v.minHype) {
+          state.vcTaken.push(v.id); state.cash += v.cash; state.equity -= v.equity;
+          showToast(`${v.name} closed!`, 'emerald'); renderHUD(); renderModalContent();
+        }
+      }));
+      body.querySelectorAll('.tech-btn').forEach(b => b.addEventListener('click', () => {
+        const t = TECHS.find(x => x.id === b.dataset.tech);
+        if (t && !state.techs.includes(t.id) && state.rp >= t.cost) {
+          state.rp -= t.cost; state.techs.push(t.id);
+          if (t.era > state.era) { state.era = t.era; showToast(`Era ${t.era} Unlocked!`, 'sky'); sync3D(); }
+          playTone(820, 0.1, 'triangle'); renderHUD(); renderModalContent();
+        }
+      }));
+    }
+
+    else if (openModal === 'ops') {
+      const maxV = Math.max(10, ...state.historyRev);
+      const pts = state.historyRev.map((v, i) => `${((i / 24) * 300).toFixed(1)},${(74 - (v / maxV) * 68).toFixed(1)}`).join(' ');
+      body.innerHTML = `
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+          <div class="text-xs font-extrabold text-emerald-600 mb-1">Revenue Stream ($/sec)</div>
+          <svg viewBox="0 0 300 80" class="w-full h-24"><polyline fill="none" stroke="#10B981" stroke-width="3" points="${pts}" /></svg>
+        </div>
+        <div class="bg-slate-900 rounded-2xl p-3 font-mono-num text-[11px] space-y-1 max-h-52 overflow-y-auto smooth-scroll">
+          ${state.logs.map(l => `<div class="${l.type === 'err' ? 'text-rose-400' : l.type === 'eval' ? 'text-sky-300 font-bold' : 'text-emerald-300'}">${l.text}</div>`).join('')}
+        </div>
+      `;
+    }
+    body.scrollTop = prevBodyScroll;
+    const newPort = document.getElementById('portfolio-scroll');
+    if (newPort) newPort.scrollTop = prevPortScroll;
+  }
+
+  // =========================================================================
+  // 6. SMOOTH DAMPED 3D CAMERA + SPHERICAL RESEARCHER HEADS
+  // =========================================================================
+  let scene, camera, renderer, labGroup, particleGroup, raycaster, mouseVec;
+  let fans = [], particles = [], interactiveMeshes = [], workers = [];
+  let leadWorkerHeadAnchor = null;
+  let autoOrbit = true;
+  let camTheta = 0.78, camPhi = 0.96, camDist = 13.5;
+  let targetTheta = 0.78, targetPhi = 0.96, targetDist = 13.5;
+  let dragging = false, px = 0, py = 0, downX = 0, downY = 0;
+
+  function init3D() {
+    const canvas = document.getElementById('game-canvas');
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xCFE8FF);
+    scene.fog = new THREE.FogExp2(0xCFE8FF, 0.015);
+
+    camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+    updateCam();
+
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.95));
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.0);
+    sun.position.set(10, 18, 12);
+    scene.add(sun);
+
+    const grid = new THREE.GridHelper(32, 32, 0x93c5fd, 0xbfdbfe);
+    grid.position.y = -0.01;
+    scene.add(grid);
+
+    labGroup = new THREE.Group();
+    scene.add(labGroup);
+    particleGroup = new THREE.Group();
+    scene.add(particleGroup);
+
+    raycaster = new THREE.Raycaster();
+    mouseVec = new THREE.Vector2();
+
+    sync3D();
+
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true;
+      px = downX = e.clientX;
+      py = downY = e.clientY;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      targetTheta -= (e.clientX - px) * 0.0085;
+      targetPhi = Math.max(0.35, Math.min(1.38, targetPhi - (e.clientY - py) * 0.0085));
+      px = e.clientX; py = e.clientY;
+    });
+    window.addEventListener('pointerup', e => {
+      if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6) {
+        mouseVec.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouseVec.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouseVec, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+        if (hits.length > 0 && hits[0].object.userData.bounty) {
+          const obj = hits[0].object;
+          particleGroup.remove(obj);
+          const idx = particles.findIndex(p => p.mesh === obj);
+          if (idx >= 0) particles.splice(idx, 1);
+          const idx2 = interactiveMeshes.indexOf(obj);
+          if (idx2 >= 0) interactiveMeshes.splice(idx2, 1);
+          const bonusCash = Math.max(250, Math.round(state.m.revSec * 12));
+          state.cash += bonusCash; state.rp += 8;
+          spawnWorldPopup(`+${fmtMoney(bonusCash)} +8 RP`, '#D97706');
+          playTone(920, 0.1, 'triangle', 0.06);
+          renderHUD();
+        } else if (hits.length > 0 && hits[0].object.userData.modal) {
+          playTone(520, 0.05);
+          showModal(hits[0].object.userData.modal);
+        }
+      }
+      dragging = false;
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      targetDist = Math.max(7, Math.min(24, targetDist + e.deltaY * 0.012));
+    }, { passive: false });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+    animate3D();
+  }
+
+  function updateCam() {
+    camera.position.set(
+      camDist * Math.sin(camPhi) * Math.cos(camTheta),
+      camDist * Math.cos(camPhi),
+      camDist * Math.sin(camPhi) * Math.sin(camTheta)
+    );
+    camera.lookAt(0, 1.1, 0);
+  }
+
+  function buildStylizedWorker(shirtColor, x, z, isLead = false) {
+    const w = new THREE.Group();
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.18), legMat);
+    legL.position.set(-0.12, 0.45, 0);
+    w.add(legL);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.18), legMat);
+    legR.position.set(0.12, 0.45, 0);
+    w.add(legR);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 0.28), new THREE.MeshStandardMaterial({ color: shirtColor }));
+    torso.position.y = 0.98;
+    torso.userData.modal = isLead ? 'ops' : 'research';
+    w.add(torso); interactiveMeshes.push(torso);
+
+    // Spherical stylized head!
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 18), new THREE.MeshStandardMaterial({ color: 0xFDBA74 }));
+    head.position.y = 1.52;
+    head.userData.modal = isLead ? 'ops' : 'research';
+    w.add(head); interactiveMeshes.push(head);
+
+    // Stylized cap / hair dome on sphere head
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), new THREE.MeshStandardMaterial({ color: 0x1E293B }));
+    hair.position.y = 1.54;
+    w.add(hair);
+
+    // Headphones arc
+    const hp = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.04, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x38BDF8 }));
+    hp.position.y = 1.55;
+    w.add(hp);
+
+    if (isLead) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(0, 2.05, 0);
+      w.add(anchor);
+      leadWorkerHeadAnchor = anchor;
+    }
+
+    w.position.set(x, 0, z);
+    labGroup.add(w);
+    workers.push({ group: w, baseX: x, baseZ: z, phase: Math.random() * 6.28 });
+  }
+
+  function sync3D() {
+    if (!labGroup) return;
+    while (labGroup.children.length > 0) labGroup.remove(labGroup.children[0]);
+    fans = []; interactiveMeshes = []; workers = []; leadWorkerHeadAnchor = null;
+
+    const size = 5.5 + state.era * 2.2;
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(size, 0.22, size),
+      new THREE.MeshStandardMaterial({ color: 0xE2C799, roughness: 0.75 })
+    );
+    floor.position.y = 0.11;
+    labGroup.add(floor);
+
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(size * 0.55, 0.04, size * 0.5),
+      new THREE.MeshStandardMaterial({ color: state.era >= 3 ? 0x38BDF8 : 0xFB7185, roughness: 0.9 })
+    );
+    rug.position.set(0.2, 0.23, 0.2);
+    labGroup.add(rug);
+
+    const wallBack = new THREE.Mesh(new THREE.BoxGeometry(size, 3.2, 0.18), new THREE.MeshStandardMaterial({ color: 0xFFF7ED, roughness: 0.85 }));
+    wallBack.position.set(0, 1.7, -size / 2 + 0.09);
+    labGroup.add(wallBack);
+
+    const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.2, size), new THREE.MeshStandardMaterial({ color: 0x7DD3FC, roughness: 0.8 }));
+    wallLeft.position.set(-size / 2 + 0.09, 1.7, 0);
+    labGroup.add(wallLeft);
+
+    const poster = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.95, 0.06), new THREE.MeshStandardMaterial({ color: 0xF59E0B }));
+    poster.position.set(0.6, 2.0, -size / 2 + 0.2);
+    labGroup.add(poster);
+    if (state.era >= 2) {
+      const wb = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.0, 0.06), new THREE.MeshStandardMaterial({ color: 0xFFFFFF }));
+      wb.position.set(-size / 2 + 0.2, 1.9, 1.2);
+      wb.rotation.y = Math.PI / 2;
+      labGroup.add(wb);
+    }
+    if (state.era >= 4) {
+      const agiOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 1), new THREE.MeshStandardMaterial({ color: 0x8B5CF6, emissive: 0x6D28D9, emissiveIntensity: 0.5 }));
+      agiOrb.position.set(0, 2.7, 0);
+      labGroup.add(agiOrb);
+      fans.push(agiOrb);
+    }
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.18, 0.4, 8), new THREE.MeshStandardMaterial({ color: 0xEA580C }));
+    pot.position.set(-size / 2 + 0.6, 0.42, size / 2 - 0.6);
+    labGroup.add(pot);
+    const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), new THREE.MeshStandardMaterial({ color: 0x22C55E }));
+    leaves.position.set(-size / 2 + 0.6, 0.85, size / 2 - 0.6);
+    labGroup.add(leaves);
+
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 1.0), new THREE.MeshStandardMaterial({ color: 0xB45309 }));
+    desk.position.set(-size / 2 + 1.6, 0.9, -size / 2 + 1.1);
+    desk.userData.modal = 'train';
+    labGroup.add(desk); interactiveMeshes.push(desk);
+
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 0.08), new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.45 }));
+    mon.position.set(-size / 2 + 1.6, 1.35, -size / 2 + 0.85);
+    mon.userData.modal = 'train';
+    labGroup.add(mon); interactiveMeshes.push(mon);
+
+    buildStylizedWorker(0xF97316, -size / 2 + 1.6, -size / 2 + 1.95, true);
+
+    const extraColors = [0x8B5CF6, 0x10B981, 0xEC4899, 0x3B82F6];
+    const extraCount = Math.min(4, state.researchers || 0);
+    for (let i = 0; i < extraCount; i++) {
+      buildStylizedWorker(extraColors[i % extraColors.length], -1.0 + i * 1.1, 1.8, false);
+    }
+
+    const rackColors = [0x3B82F6, 0x10B981, 0xF43F5E, 0x8B5CF6];
+    const gpus = Math.min(12, (state.hw.rtx || 0) + (state.hw.a100 || 0) + (state.hw.h100 || 0) + (state.hw.b200 || 0));
+    for (let i = 0; i < gpus; i++) {
+      const rack = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.0, 0.85), new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.35, metalness: 0.15 }));
+      body.position.y = 1.22;
+      body.userData.modal = 'hardware';
+      rack.add(body); interactiveMeshes.push(body);
+
+      const accent = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.88), new THREE.MeshStandardMaterial({ color: rackColors[i % rackColors.length] }));
+      accent.position.y = 1.9;
+      rack.add(accent);
+
+      const fan = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.45), new THREE.MeshStandardMaterial({ color: 0x38BDF8 }));
+      fan.position.y = 2.28;
+      rack.add(fan); fans.push(fan);
+
+      rack.position.set(-1.1 + (i % 4) * 1.25, 0, -0.3 + Math.floor(i / 4) * 1.45);
+      labGroup.add(rack);
+    }
+
+    const infra = Math.min(6, (state.hw.pwr1 || 0) + (state.hw.pwr2 || 0) + (state.hw.pwr3 || 0) + (state.hw.cl1 || 0) + (state.hw.cl2 || 0));
+    for (let i = 0; i < infra; i++) {
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.3 }));
+      core.position.set(size / 2 - 0.9, 1.0, -size / 2 + 1.2 + i * 1.1);
+      core.userData.modal = 'hardware';
+      labGroup.add(core); fans.push(core); interactiveMeshes.push(core);
+    }
+  }
+
+  function spawnWorldPopup(text, color) {
+    if (!camera) return;
+    const v = new THREE.Vector3((Math.random() - 0.5) * 2.5, 2.2, (Math.random() - 0.5) * 2.0);
+    v.project(camera);
+    const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+    const el = document.createElement('div');
+    el.className = 'float-popup font-mono-num text-xs font-extrabold';
+    el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.color = color;
+    el.textContent = text;
+    document.getElementById('world-popups').appendChild(el);
+    setTimeout(() => el.remove(), 1400);
+  }
+
+  const particleColors = [0xF43F5E, 0x3B82F6, 0x10B981, 0xF59E0B, 0x8B5CF6];
+  const tmpVec = new THREE.Vector3();
+
+  function animate3D() {
+    requestAnimationFrame(animate3D);
+    if (autoOrbit && !dragging) { targetTheta += 0.0022; }
+
+    // Smooth damped camera interpolation!
+    camTheta += (targetTheta - camTheta) * 0.14;
+    camPhi += (targetPhi - camPhi) * 0.14;
+    camDist += (targetDist - camDist) * 0.14;
+    updateCam();
+
+    const fSpd = state.m.tripped ? 0 : (state.overclockLeft > 0 ? 0.26 : state.m.throttled ? 0.03 : 0.11);
+    fans.forEach(f => { f.rotation.y += fSpd; });
+
+    const now = Date.now() * 0.003;
+    workers.forEach((w, idx) => {
+      w.group.position.y = Math.abs(Math.sin(now * 1.4 + w.phase)) * 0.06;
+      if (idx > 0) {
+        w.group.position.x = w.baseX + Math.sin(now * 0.4 + w.phase) * 0.35;
+      }
+    });
+
+    const bubble = document.getElementById('worker-bubble');
+    if (leadWorkerHeadAnchor && camera && !openModal) {
+      leadWorkerHeadAnchor.getWorldPosition(tmpVec);
+      tmpVec.project(camera);
+      if (tmpVec.z < 1) {
+        const bx = (tmpVec.x * 0.5 + 0.5) * window.innerWidth;
+        const by = (-tmpVec.y * 0.5 + 0.5) * window.innerHeight;
+        bubble.style.left = `${bx}px`;
+        bubble.style.top = `${by}px`;
+        bubble.style.opacity = '1';
+      } else {
+        bubble.style.opacity = '0';
+      }
+    } else if (bubble) {
+      bubble.style.opacity = '0';
+    }
+
+    if (state.m.tps > 0 && particles.length < 30 && Math.random() < 0.3) {
+      const isBounty = Math.random() < 0.06;
+      const col = isBounty ? 0xF59E0B : particleColors[Math.floor(Math.random() * particleColors.length)];
+      const sz = isBounty ? 0.28 : 0.12;
+      const pm = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), new THREE.MeshBasicMaterial({ color: col }));
+      if (isBounty) { pm.userData.bounty = true; interactiveMeshes.push(pm); }
+      pm.position.set((Math.random() - 0.5) * 3.5, 1.6, (Math.random() - 0.5) * 2.5);
+      particleGroup.add(pm);
+      particles.push({ mesh: pm, life: 1.0 });
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.mesh.position.y += 0.04;
+      p.mesh.rotation.x += 0.05;
+      p.life -= 0.02;
+      p.mesh.scale.setScalar(Math.max(0.01, p.life));
+      if (p.life <= 0) { particleGroup.remove(p.mesh); particles.splice(i, 1); }
+    }
+    renderer.render(scene, camera);
+  }
+
+  document.querySelectorAll('[data-modal]').forEach(b => b.addEventListener('click', () => { playTone(460, 0.04); showModal(b.dataset.modal); }));
+  document.getElementById('mini-model-card').addEventListener('click', e => {
+    if (e.target && e.target.id === 'btn-overclock') return;
+    playTone(460, 0.04); showModal('train');
+  });
+  document.getElementById('btn-overclock').addEventListener('click', e => {
+    e.stopPropagation();
+    if (state.overclockLeft <= 0 && state.overclockCd <= 0) {
+      state.overclockLeft = 10;
+      state.overclockCd = 30;
+      playTone(880, 0.12, 'sawtooth', 0.05);
+      showToast('⚡ Overclocked! 2x Speed & Income for 10s!', 'emerald');
+      renderHUD();
+    }
+  });
+  document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+  document.getElementById('modal-backdrop').addEventListener('click', e => { if (e.target.id === 'modal-backdrop') closeModal(); });
+
+  const cashPop = document.getElementById('cash-popover');
+  document.getElementById('btn-cash-breakdown').addEventListener('click', () => cashPop.classList.toggle('hidden'));
+
+  document.getElementById('btn-sound').addEventListener('click', () => {
+    state.muted = !state.muted;
+    document.getElementById('btn-sound').textContent = state.muted ? '🔇' : '🔊';
+  });
+  document.getElementById('btn-cam-orbit').addEventListener('click', () => {
+    autoOrbit = !autoOrbit;
+    document.getElementById('btn-cam-orbit').textContent = `Orbit: ${autoOrbit ? 'ON' : 'OFF'}`;
+  });
+  document.getElementById('btn-cam-reset').addEventListener('click', () => { targetTheta = 0.78; targetPhi = 0.96; targetDist = 13.5; });
+
+  const pModal = document.getElementById('profile-modal');
+  document.getElementById('btn-profile').addEventListener('click', () => {
+    playTone(500, 0.04);
+    document.getElementById('prof-modal-avatar').textContent = state.avatar || '🧑‍💻';
+    document.getElementById('prof-week').textContent = state.week;
+    document.getElementById('prof-equity').textContent = `${state.equity}%`;
+    document.getElementById('prof-team').textContent = state.researchers;
+    const pBox = document.getElementById('prestige-box');
+    if (state.era >= 4) pBox.classList.remove('hidden'); else pBox.classList.add('hidden');
+    document.getElementById('prof-trophies').innerHTML = TROPHIES.map(t => {
+      const has = (state.trophies || []).includes(t.id);
+      return `<span class="px-2 py-0.5 rounded-full ${has ? 'bg-amber-200 text-amber-900' : 'bg-slate-200 text-slate-400'}">${t.label}</span>`;
+    }).join('');
+    document.getElementById('prof-name-input').value = state.playerName || 'Founder';
+    document.getElementById('save-box').value = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+    document.getElementById('save-msg').classList.add('hidden');
+    pModal.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-profile').addEventListener('click', () => pModal.classList.add('hidden'));
+  pModal.addEventListener('click', e => { if (e.target === pModal) pModal.classList.add('hidden'); });
+
+  document.getElementById('prof-name-input').addEventListener('input', e => {
+    state.playerName = e.target.value.trim() || 'Founder';
+    renderHUD();
+  });
+  document.querySelectorAll('.av-btn').forEach(b => b.addEventListener('click', () => {
+    state.avatar = b.dataset.av;
+    document.getElementById('prof-modal-avatar').textContent = state.avatar;
+    renderHUD();
+  }));
+
+  document.getElementById('btn-copy-save').addEventListener('click', () => {
+    const box = document.getElementById('save-box'); box.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    const msg = document.getElementById('save-msg'); msg.textContent = 'Save copied!'; msg.classList.remove('hidden');
+  });
+  document.getElementById('btn-load-save').addEventListener('click', () => {
+    try {
+      const parsed = JSON.parse(decodeURIComponent(escape(atob(document.getElementById('save-box').value.trim()))));
+      if (parsed && typeof parsed.cash === 'number') {
+        state = { ...createDefaultState(), ...parsed }; saveGame(); sync3D(); renderHUD(); pModal.classList.add('hidden');
+        showToast('Save loaded!', 'emerald');
+      }
+    } catch (e) { const msg = document.getElementById('save-msg'); msg.textContent = 'Invalid save!'; msg.classList.remove('hidden'); }
+  });
+  document.getElementById('btn-prestige').addEventListener('click', () => {
+    if (state.era >= 4) {
+      const nextP = (state.prestigeCount || 0) + 1;
+      const keepName = state.playerName, keepAv = state.avatar, keepTrophies = state.trophies || [];
+      state = createDefaultState();
+      state.prestigeCount = nextP;
+      state.playerName = keepName; state.avatar = keepAv; state.trophies = keepTrophies;
+      saveGame(); sync3D(); renderHUD(); pModal.classList.add('hidden');
+      showToast(`🚀 Spin-Off #${nextP}! Permanent +${nextP * 25}% Boost!`, 'emerald');
+    }
+  });
+  document.getElementById('btn-reset-save').addEventListener('click', () => {
+    state = createDefaultState(); saveGame(); sync3D(); renderHUD(); pModal.classList.add('hidden');
+    showToast('Game reset!', 'sky');
+  });
+
+  window.addEventListener('load', () => {
+    init3D();
+    renderHUD();
+    setInterval(stepSim, 1000);
+    setInterval(saveGame, 10000);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "ai-lab-tycoon",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri",
+    "build:exe": "tauri build",
+    "init:android": "tauri android init",
+    "build:apk": "tauri android build --apk"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}
